@@ -107,9 +107,12 @@ while (i < n) {
   }
 }
 
-// Keep the best 10 distinct words, best-first. `better(a, b)` is true when
-// entry a ranks before entry b: higher count wins; on a tie the word that
-// comes first in byte order wins (a word that begins another comes first).
+// Keep the best 10 distinct words, best-first, as table slot indices —
+// no object is allocated per distinct word, so the pass over the table
+// costs no garbage collection. `slotBetter(a, b)` is true when the word in
+// slot a ranks before the word in slot b: higher count wins; on a tie the
+// word that comes first in byte order wins (a word that begins another
+// comes first).
 function wordLess(oa, la, ob, lb) {
   const m = la < lb ? la : lb;
   for (let k = 0; k < m; k++) {
@@ -119,37 +122,37 @@ function wordLess(oa, la, ob, lb) {
   return la < lb;
 }
 
-function better(a, b) {
-  if (a.c !== b.c) return a.c > b.c;
-  return wordLess(a.o, a.l, b.o, b.l);
+function slotBetter(sa, sb) {
+  const ba = sa << 2, bb = sb << 2;
+  if (tab[ba + 3] !== tab[bb + 3]) return tab[ba + 3] > tab[bb + 3];
+  return wordLess(tab[ba + 1], tab[ba + 2], tab[bb + 1], tab[bb + 2]);
 }
 
 const top = [];
 for (let s = 0; s < cap; s++) {
   const b = s << 2;
   if (tab[b + 1] === -1) continue;
-  const e = { o: tab[b + 1], l: tab[b + 2], c: tab[b + 3] };
   if (top.length < 10) {
     let p = top.length;
-    while (p > 0 && better(e, top[p - 1])) {
+    while (p > 0 && slotBetter(s, top[p - 1])) {
       top[p] = top[p - 1];
       p--;
     }
-    top[p] = e;
-  } else if (better(e, top[9])) {
+    top[p] = s;
+  } else if (slotBetter(s, top[9])) {
     let p = 9;
-    while (p > 0 && better(e, top[p - 1])) {
+    while (p > 0 && slotBetter(s, top[p - 1])) {
       top[p] = top[p - 1];
       p--;
     }
-    top[p] = e;
+    top[p] = s;
   }
 }
 
 let out = '';
 for (let t = 0; t < top.length; t++) {
-  const e = top[t];
-  out += buf.toString('latin1', e.o, e.o + e.l) + ' ' + e.c + '\n';
+  const b = top[t] << 2;
+  out += buf.toString('latin1', tab[b + 1], tab[b + 1] + tab[b + 2]) + ' ' + tab[b + 3] + '\n';
 }
 const outPath = outDir + '/' + id + '.out';
 fs.writeFileSync(outPath, out);
